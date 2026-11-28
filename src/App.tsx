@@ -12,7 +12,7 @@ import { Toolbar } from "./components/Toolbar";
 import { describeError } from "./errors";
 import { keyAction } from "./keys";
 import { filterEntries, readView, sortEntries, type ViewPrefs } from "./listing";
-import { deleteAll, moveInto, newFolder, paste, renameEntry, trashAll, type Clip } from "./ops";
+import { deleteAll, moveInto, newFolder, paste, pasteAcross, progressText, renameEntry, trashAll, type Clip } from "./ops";
 import { base, join, parent } from "./path";
 import { loadPrefs, saveDir, saveView } from "./prefs";
 import { LOCAL_ROOT, loadRoots, onRoot } from "./roots";
@@ -104,7 +104,7 @@ export function App({ bos: osBos }: { bos: Bos }) {
   };
   const openRoot = (id: string) => {
     if (id === rootId) return openDir("");
-    setClip(null); // a clipboard holds paths of one root; copying across roots is not offered yet
+    // FS-REMOTE-3: the clipboard keeps its root, so a paste on another root is a cross-root copy (or move).
     setEntries([]);
     setRootId(id);
     openDir("");
@@ -174,13 +174,15 @@ export function App({ bos: osBos }: { bos: Bos }) {
   const doClip = (mode: Clip["mode"]) => {
     const paths = selPaths();
     if (!paths.length) return;
-    setClip({ mode, paths });
+    setClip({ mode, paths, root: rootId });
     say(`${paths.length} item${paths.length > 1 ? "s" : ""} ${mode === "cut" ? "cut" : "copied"}. Open a folder and paste.`);
   };
   const doPaste = () => {
     if (!clip) return;
     void run("Pasting", async () => {
-      const done = await paste(bos, clip, dir);
+      const from = clip.root ?? LOCAL_ROOT.id;
+      const verb = clip.mode === "cut" ? "Moving" : "Copying";
+      const done = from === rootId ? await paste(bos, clip, dir) : await pasteAcross(onRoot(osBos, from), clip.mode, clip.paths, bos, rootId, dir, (p) => say(progressText(verb, p)));
       if (clip.mode === "cut") setClip(null);
       setSelected(new Set(done.map(base)));
       return done.length ? `Pasted ${done.length} item${done.length > 1 ? "s" : ""}.` : "Nothing to paste here.";
@@ -212,11 +214,21 @@ export function App({ bos: osBos }: { bos: Bos }) {
         }),
     });
   };
-  const doDrop = (paths: string[], into: string) =>
+  // FS-REMOTE-3: items dragged onto another root in the sidebar are copied to its top folder (the source stays).
+  const doDropOnRoot = (paths: string[], from: string, to: string) => {
+    const label = roots.find((r) => r.id === to)?.label ?? to;
+    void run("Copying", async () => {
+      const done = await pasteAcross(onRoot(osBos, from), "copy", paths, onRoot(osBos, to), to, "", (p) => say(progressText("Copying", p)));
+      return done.length ? `Copied ${names(done)} to ${label}.` : undefined;
+    });
+  };
+  const doDrop = (paths: string[], into: string, fromRoot?: string) => {
+    if (fromRoot && fromRoot !== rootId) return doDropOnRoot(paths, fromRoot, rootId);
     void run("Moving", async () => {
       const moved = await moveInto(bos, paths, into);
       return moved.length ? `Moved ${names(moved)} to ${into || "Root"}.` : undefined;
     });
+  };
   const up = dir ? () => openDir(parent(dir)) : null;
 
   const onKey = (e: KeyboardEvent, cols: number) => {
@@ -249,7 +261,7 @@ export function App({ bos: osBos }: { bos: Bos }) {
   };
 
   const detailsPath = selected.size === 1 ? join(dir, [...selected][0]!) : null;
-  const cutSet = new Set(clip?.mode === "cut" ? clip.paths : []);
+  const cutSet = new Set(clip?.mode === "cut" && (clip.root ?? LOCAL_ROOT.id) === rootId ? clip.paths : []);
 
   return (
     <div className="app" ref={listRef}>
@@ -275,7 +287,7 @@ export function App({ bos: osBos }: { bos: Bos }) {
         onDelete={doDelete}
       />
       <main className="split">
-        {roots.length > 1 && <Roots roots={roots} current={rootId} onOpen={openRoot} />}
+        {roots.length > 1 && <Roots roots={roots} current={rootId} onOpen={openRoot} onDrop={doDropOnRoot} />}
         <section className="pane" aria-busy={load.state === "loading"}>
           {load.state === "error" ? (
             <div className="empty" role="alert">
@@ -299,6 +311,7 @@ export function App({ bos: osBos }: { bos: Bos }) {
               onKey={onKey}
               onDrop={doDrop}
               dragPaths={(name) => (selected.has(name) ? selPaths() : [join(dir, name)])}
+              root={rootId}
             />
           )}
         </section>

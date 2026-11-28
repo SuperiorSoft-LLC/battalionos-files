@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 import { describeError } from "../src/errors";
 import { keyAction } from "../src/keys";
 import { filterEntries, formatSize, readView, sortEntries } from "../src/listing";
-import { deleteAll, moveInto, newFolder, paste, renameEntry, trashAll } from "../src/ops";
+import { deleteAll, moveInto, newFolder, paste, pasteAcross, progressText, renameEntry, trashAll } from "../src/ops";
+import { createBos } from "@battalionos/app-api";
 import { badName, freeName } from "../src/path";
 import { KEY_DIR, loadPrefs, saveDir, saveView } from "../src/prefs";
 
@@ -179,5 +180,39 @@ describe("FS-REMOTE-5: roots", () => {
     const { BosError } = await import("@battalionos/app-api");
     const msg = describeError(new BosError("cannot reach the file service [unreachable]", "unreachable", "os_fs_list"), "Opening this folder");
     expect(msg).toMatch(/remote folder cannot be reached/);
+  });
+});
+
+describe("FS-REMOTE-3: paste and drop across roots", () => {
+  it("copies or moves through the OS with toRoot, under a free name, from the source root's client", async () => {
+    const sent: [string, Record<string, unknown>][] = [];
+    const t = {
+      send: async (cmd: string, args: Record<string, unknown>) => {
+        sent.push([cmd, args]);
+        if (cmd === "os_fs_list") return { entries: args.root === undefined ? [{ name: "a.txt", kind: "file", size: 1, modified: 0 }] : [], cursor: null };
+        return cmd === "os_fs_copy" ? { entries: 1, bytes: 1 } : null;
+      },
+      listen: () => () => undefined,
+    };
+    const os = createBos(t);
+    const nas = { ...os, fs: os.fs.root("nas") };
+    expect(await pasteAcross(nas, "copy", ["docs/a.txt", "b"], os, "local", "", () => undefined)).toEqual(["a (2).txt", "b"]);
+    const copies = sent.filter(([c]) => c === "os_fs_copy").map(([, a]) => ({ ...a, job: typeof a.job }));
+    expect(copies).toEqual([
+      { root: "nas", from: "docs/a.txt", to: "a (2).txt", toRoot: "local", job: "string" },
+      { root: "nas", from: "b", to: "b", toRoot: "local", job: "string" },
+    ]);
+    sent.length = 0;
+    expect(await pasteAcross(os, "cut", ["a.txt"], nas, "nas", "in")).toEqual(["in/a.txt"]);
+    expect(sent.find(([c]) => c === "os_fs_rename")).toEqual(["os_fs_rename", { from: "a.txt", to: "in/a.txt", toRoot: "nas" }]);
+  });
+
+  it("works on the local backend's one root, and says how far a job is", async () => {
+    const bos = make();
+    expect(await pasteAcross(bos, "copy", ["a.txt"], bos, "local", "docs")).toEqual(["docs/a.txt"]);
+    expect(await names(bos, "docs")).toEqual(["a.txt", "b.md", "deep"]);
+    expect(await names(bos, "")).toContain("a.txt");
+    expect(progressText("Copying", { bos: 1, event: "os_fs_progress", job: "j", entries: 3, totalEntries: 7, bytes: 40, totalBytes: 100 })).toBe("Copying… 3 of 7 items, 40%");
+    expect(progressText("Moving", { bos: 1, event: "os_fs_progress", job: "j", entries: 1, totalEntries: 1, bytes: 0, totalBytes: 0 })).toBe("Moving… 1 of 1 item");
   });
 });

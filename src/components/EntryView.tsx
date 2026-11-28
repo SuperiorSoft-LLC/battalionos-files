@@ -18,6 +18,8 @@ export interface EntryViewProps {
   onKey: (e: KeyboardEvent, cols: number) => void;
   onDrop: (paths: string[], dir: string) => void;
   dragPaths: (name: string) => string[];
+  /** FS-REMOTE-3: the root the entries are on (carried by a drag). */
+  root?: string;
 }
 
 const icon = (e: FsEntry) => (e.kind === "dir" ? "📁" : isImage(e.name) ? "🖼️" : "📄");
@@ -59,7 +61,7 @@ export function EntryView(p: EntryViewProps) {
             className={cls}
             onClick={(ev) => p.onSelect(e.name, ev)}
             onDoubleClick={() => p.onOpen(e)}
-            {...dragProps(() => p.dragPaths(e.name))}
+            {...dragProps(() => p.dragPaths(e.name), p.root)}
             {...drop}
             title={e.name}
           >
