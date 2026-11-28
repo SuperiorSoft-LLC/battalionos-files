@@ -83,3 +83,11 @@ input, select, textarea { border: 1px solid var(--line); border-radius: 6px; pad
 @media (max-width: 640px) {
   .roots { flex: none; flex-direction: row; overflow-x: auto; }
 }
+/* FS-REMOTE-4: the "Connect to a file service" form of a page in a plain browser. */
+.connect { margin: 10vh auto 0; width: 420px; }
+.connect h2 { margin: 0; font-size: 1.1rem; }
+.connect p { margin: 0; opacity: 0.85; }
+.connect label { display: flex; flex-direction: column; gap: 4px; }
+.connect label.check { flex-direction: row; align-items: center; }
+.connect .error { color: #d33; opacity: 1; overflow-wrap: anywhere; }
+.connect .buttons { display: flex; justify-content: flex-end; gap: 8px; }

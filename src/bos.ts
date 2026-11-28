@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The one client of this page. Under BattalionOS it talks to the OS; in a plain browser (`pnpm dev`) it runs on the
-// package's local backend: an in-memory file tree with sample files, the store kept in localStorage.
+// package's local backend: an in-memory file tree with sample files, the store kept in localStorage, unless the person
+// connects to a file service first (FS-REMOTE-4, Connect.tsx).
 import { connect } from "@battalionos/app-api";
 
 export const bos = connect({

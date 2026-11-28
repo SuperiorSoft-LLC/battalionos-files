@@ -42,7 +42,11 @@ export function App({ bos: osBos }: { bos: Bos }) {
   const fail = (e: unknown, what: string) => setStatus({ text: describeError(e, what), error: true });
 
   useEffect(() => {
-    void loadRoots(osBos).then(setRoots);
+    void loadRoots(osBos).then((rs) => {
+      setRoots(rs);
+      // FS-REMOTE-4: a page on a file service (no OS) has that one root and no "local" one: open it.
+      if (rs[0] && !rs.some((r) => r.id === LOCAL_ROOT.id)) setRootId(rs[0].id);
+    });
   }, [osBos]);
 
   // The remembered folder and view, once (on the OS's own root).
@@ -269,6 +273,7 @@ export function App({ bos: osBos }: { bos: Bos }) {
         <h1>Files</h1>
         <Breadcrumbs rootLabel={roots.length > 1 ? root.label : undefined} dir={dir} onOpen={openDir} onDrop={doDrop} />
         {bos.backend === "local" && <span className="badge" title="Running in a plain browser on the in-memory local backend">local backend</span>}
+        {bos.backend === "remote" && <span className="badge" title="Running in a plain browser on a file service (no OS)">file service</span>}
       </header>
       <Toolbar
         view={view}
