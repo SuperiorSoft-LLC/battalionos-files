@@ -2,7 +2,8 @@
 // Copyright (c) SuperiorSoft LLC
 // APP-API-1: the promise client. Every method is one documented OS call (docs/commands.md); errors are typed (errors.ts).
 import { toError } from "./errors";
-import type { FsChangedEvent, FsCopy, FsEncoding, FsEntry, FsList, FsRead, FsStat, FsWatch, FsWrite } from "./fs.gen";
+import type { FsChangedEvent, FsCopy, FsEncoding, FsEntry, FsList, FsRead, FsRoot, FsRootId, FsStat, FsWatch, FsWrite } from "./fs.gen";
+import type { OpenWithResult } from "./open.gen";
 import type { Transport } from "./transport";
 import type { Opened, SnapZone, WinEvent, WindowInfo, WindowPatch, WindowSpec } from "./window.gen";
 
@@ -25,9 +26,23 @@ export interface Bos {
   pickFile(title?: string): Promise<string | null>;
   /** A link in the system browser (`network`): http, https, mailto. */
   openExternal(url: string): Promise<void>;
+  /** OPEN-WITH-1: open a file under the OS root in another app. No permission. With `appId` that app (it must declare the
+   *  type in its `fileTypes`); else the remembered default for the type, else the person chooses. `opened` is the app, or
+   *  null when the person cancelled the chooser. */
+  openWith(path: string, appId?: string): Promise<OpenWithResult>;
+  /** OPEN-WITH-1: `fn` gets each file handed to this app (a path under the OS root): the ones handed before the page loaded,
+   *  then each new one. Without `files.read` the app may read and stat that one file only. Returns the unsubscribe. */
+  onOpenFile(fn: (path: string) => void): () => void;
 }
 
 export interface FsApi {
+  /** FS-REMOTE-5: the root this api's calls name (`undefined` = the OS's own root, "local"). */
+  readonly rootId: FsRootId | undefined;
+  /** FS-REMOTE-5: the file roots this page may name (`os_fs_roots`), the OS's own root ("local") first. A remote root's
+   *  url and token stay with the OS. */
+  roots(): Promise<FsRoot[]>;
+  /** FS-REMOTE-5: the same api with every call on root `id` (`"local"` or `undefined` = the OS's own root). */
+  root(id: FsRootId | undefined): FsApi;
   list(path?: string, opts?: { cursor?: string; limit?: number }): Promise<FsList>;
   /** Every entry of a folder, following the pages (`cursor`). */
   listAll(path?: string): Promise<FsEntry[]>;
@@ -103,66 +118,75 @@ export function createBos(transport: Transport, backend: "os" | "local" = "os"):
     await call(cmd, args);
   };
 
-  const fs: FsApi = {
-    list: (path, o = {}) => call<FsList>("os_fs_list", opt({ path, cursor: o.cursor, limit: o.limit })),
-    async listAll(path) {
-      const out: FsEntry[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await fs.list(path, { cursor });
-        out.push(...page.entries);
-        cursor = page.cursor ?? undefined;
-      } while (cursor);
-      return out;
-    },
-    stat: (path) => call<FsStat>("os_fs_stat", opt({ path })),
-    read: (path, o = {}) => call<FsRead>("os_fs_read", opt({ path, offset: o.offset, length: o.length, as: o.as })),
-    async readText(path) {
-      let text = "";
-      let offset = 0;
-      for (;;) {
-        const r = await fs.read(path, { offset, as: "text" });
-        text += r.data;
-        offset = r.offset + r.length;
-        if (r.eof || r.length === 0) return text;
-      }
-    },
-    async readBytes(path) {
-      const parts: Uint8Array[] = [];
-      let offset = 0;
-      for (;;) {
-        const r = await fs.read(path, { offset, as: "base64" });
-        parts.push(fromBase64(r.data));
-        offset = r.offset + r.length;
-        if (r.eof || r.length === 0) break;
-      }
-      const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
-      let at = 0;
-      for (const p of parts) {
-        out.set(p, at);
-        at += p.length;
-      }
-      return out;
-    },
-    write: (path, data, o = {}) => call<FsWrite>("os_fs_write", opt({ path, data, as: o.as, overwrite: o.overwrite })),
-    writeText: (path, text, o = {}) => fs.write(path, text, { as: "text", overwrite: o.overwrite }),
-    writeBytes: (path, bytes, o = {}) => fs.write(path, toBase64(bytes), { as: "base64", overwrite: o.overwrite }),
-    mkdir: (path) => nothing("os_fs_mkdir", { path }),
-    rename: (from, to) => nothing("os_fs_rename", { from, to }),
-    copy: (from, to) => call<FsCopy>("os_fs_copy", { from, to }),
-    trash: (path) => nothing("os_fs_trash", { path }),
-    delete: (path, o = {}) => nothing("os_fs_delete", opt({ path, recursive: o.recursive })),
-    async watch(path, fn) {
-      const { watch } = await call<FsWatch>("os_fs_watch", { path });
-      const off = transport.listen((m) => {
-        if (m.event === "os_fs_changed" && m.watch === watch) fn(m as unknown as FsChangedEvent);
-      });
-      return async () => {
-        off();
-        await nothing("os_fs_unwatch", { watch });
-      };
-    },
+  const makeFs = (root: FsRootId | undefined): FsApi => {
+    // `root` rides on every call; "local" and undefined are left out, so the local root's calls are what they were.
+    const r = root === undefined || root === "local" ? undefined : root;
+    const fs: FsApi = {
+      rootId: r,
+      roots: () => call<FsRoot[]>("os_fs_roots", {}),
+      root: (id) => makeFs(id),
+      list: (path, o = {}) => call<FsList>("os_fs_list", opt({ root: r, path, cursor: o.cursor, limit: o.limit })),
+      async listAll(path) {
+        const out: FsEntry[] = [];
+        let cursor: string | undefined;
+        do {
+          const page = await fs.list(path, { cursor });
+          out.push(...page.entries);
+          cursor = page.cursor ?? undefined;
+        } while (cursor);
+        return out;
+      },
+      stat: (path) => call<FsStat>("os_fs_stat", opt({ root: r, path })),
+      read: (path, o = {}) => call<FsRead>("os_fs_read", opt({ root: r, path, offset: o.offset, length: o.length, as: o.as })),
+      async readText(path) {
+        let text = "";
+        let offset = 0;
+        for (;;) {
+          const r = await fs.read(path, { offset, as: "text" });
+          text += r.data;
+          offset = r.offset + r.length;
+          if (r.eof || r.length === 0) return text;
+        }
+      },
+      async readBytes(path) {
+        const parts: Uint8Array[] = [];
+        let offset = 0;
+        for (;;) {
+          const r = await fs.read(path, { offset, as: "base64" });
+          parts.push(fromBase64(r.data));
+          offset = r.offset + r.length;
+          if (r.eof || r.length === 0) break;
+        }
+        const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+        let at = 0;
+        for (const p of parts) {
+          out.set(p, at);
+          at += p.length;
+        }
+        return out;
+      },
+      write: (path, data, o = {}) => call<FsWrite>("os_fs_write", opt({ root: r, path, data, as: o.as, overwrite: o.overwrite })),
+      writeText: (path, text, o = {}) => fs.write(path, text, { as: "text", overwrite: o.overwrite }),
+      writeBytes: (path, bytes, o = {}) => fs.write(path, toBase64(bytes), { as: "base64", overwrite: o.overwrite }),
+      mkdir: (path) => nothing("os_fs_mkdir", opt({ root: r, path })),
+      rename: (from, to) => nothing("os_fs_rename", opt({ root: r, from, to })),
+      copy: (from, to) => call<FsCopy>("os_fs_copy", opt({ root: r, from, to })),
+      trash: (path) => nothing("os_fs_trash", opt({ root: r, path })),
+      delete: (path, o = {}) => nothing("os_fs_delete", opt({ root: r, path, recursive: o.recursive })),
+      async watch(path, fn) {
+        const { watch } = await call<FsWatch>("os_fs_watch", opt({ root: r, path }));
+        const off = transport.listen((m) => {
+          if (m.event === "os_fs_changed" && m.watch === watch) fn(m as unknown as FsChangedEvent);
+        });
+        return async () => {
+          off();
+          await nothing("os_fs_unwatch", opt({ root: r, watch }));
+        };
+      },
+    };
+    return fs;
   };
+  const fs = makeFs(undefined);
 
   const store: StoreApi = {
     async get<T = unknown>(key: string): Promise<T | undefined> {
@@ -204,5 +228,25 @@ export function createBos(transport: Transport, backend: "os" | "local" = "os"):
     pickFolder: (title) => call<string | null>("os_pick_folder", opt({ title })),
     pickFile: (title) => call<string | null>("os_pick_file", opt({ title })),
     openExternal: (url) => nothing("os_open_external", { url }),
+    openWith: (path, appId) => call<OpenWithResult>("os_open_with", opt({ path, appId })),
+    onOpenFile(fn) {
+      let live = true;
+      // The event only says "there is a file": the paths come from os_open_file_take, so each one is handed over once.
+      const take = () =>
+        call<string[]>("os_open_file_take", {}).then(
+          (paths) => {
+            if (live) for (const p of paths) fn(p);
+          },
+          () => undefined,
+        );
+      const off = transport.listen((m) => {
+        if (m.event === "os_open_file") void take();
+      });
+      void take();
+      return () => {
+        live = false;
+        off();
+      };
+    },
   };
 }

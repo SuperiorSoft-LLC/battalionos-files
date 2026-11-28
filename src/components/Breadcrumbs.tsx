@@ -3,13 +3,13 @@
 import { crumbs } from "../path";
 import { dropProps } from "./drag";
 
-export function Breadcrumbs({ dir, onOpen, onDrop }: { dir: string; onOpen: (dir: string) => void; onDrop: (paths: string[], dir: string) => void }) {
+export function Breadcrumbs({ rootLabel, dir, onOpen, onDrop }: { rootLabel?: string; dir: string; onOpen: (dir: string) => void; onDrop: (paths: string[], dir: string) => void }) {
   const parts = crumbs(dir);
   const at = (i: number) => parts.slice(0, i + 1).join("/");
   return (
     <nav className="crumbs" aria-label="Folder path">
       <button type="button" className="crumb" onClick={() => onOpen("")} {...dropProps("", onDrop)} aria-current={dir === "" ? "page" : undefined}>
-        Root
+        {rootLabel ?? "Root"}
       </button>
       {parts.map((p, i) => (
         <span key={at(i)}>

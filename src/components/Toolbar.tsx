@@ -15,7 +15,8 @@ export interface ToolbarProps {
   onCopy: () => void;
   onCut: () => void;
   onPaste: () => void;
-  onTrash: () => void;
+  /** Null where the root has no recycle bin (`root.trash` false): the button is not shown. */
+  onTrash: (() => void) | null;
   onDelete: () => void;
 }
 
@@ -29,7 +30,7 @@ export function Toolbar(p: ToolbarProps) {
       <button type="button" onClick={p.onCopy} disabled={sel} title="Copy (Ctrl+C)">Copy</button>
       <button type="button" onClick={p.onCut} disabled={sel} title="Cut (Ctrl+X)">Cut</button>
       <button type="button" onClick={p.onPaste} disabled={!p.canPaste} title="Paste (Ctrl+V)">Paste</button>
-      <button type="button" onClick={p.onTrash} disabled={sel} title="Move to recycle bin (Del)">Recycle</button>
+      {p.onTrash && <button type="button" onClick={p.onTrash} disabled={sel} title="Move to recycle bin (Del)">Recycle</button>}
       <button type="button" onClick={p.onDelete} disabled={sel} className="danger" title="Delete permanently (Shift+Del)">Delete</button>
       <span className="grow" />
       <input type="search" placeholder="Filter this folder" aria-label="Filter this folder" value={p.query} onChange={(e) => p.onQuery(e.target.value)} />

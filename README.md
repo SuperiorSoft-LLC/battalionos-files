@@ -9,6 +9,9 @@ React + Vite app from the `templates/page-app` template, talking to the OS only 
 
 ## Features
 
+- Places: a sidebar of the file roots the OS offers (`bos.fs.roots()`): this device and any remote folders set up in the
+  OS (a "remote" badge). Every action works on the open root; a root without a recycle bin hides Recycle, and a remote
+  folder that cannot be reached says so with a Try again button. The OS keeps the remote url and token; the app sees an id.
 - Breadcrumbs, a list/grid toggle, sort (name, modified, size, type; folders first) and a search filter.
 - New folder, rename, copy / cut / paste, move to recycle bin, delete permanently (asks first), drag to move (onto a folder
   or a breadcrumb).

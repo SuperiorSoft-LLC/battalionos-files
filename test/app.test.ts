@@ -155,3 +155,29 @@ describe("errors", () => {
     expect(describeError(new Error("boom"), "X")).toBe("X failed: boom");
   });
 });
+
+describe("FS-REMOTE-5: roots", () => {
+  it("lists the local root, and falls back to it on an OS without os_fs_roots", async () => {
+    const { loadRoots, LOCAL_ROOT } = await import("../src/roots");
+    expect(await loadRoots(make())).toEqual([LOCAL_ROOT]);
+    const old = make();
+    const noRoots = { ...old, fs: { ...old.fs, roots: () => Promise.reject(new Error("unknown command")) } };
+    expect(await loadRoots(noRoots)).toEqual([LOCAL_ROOT]);
+  });
+
+  it("runs the file operations on the chosen root, keeping the app's store", async () => {
+    const { onRoot } = await import("../src/roots");
+    const bos = make();
+    const local = onRoot(bos, "local");
+    await newFolder(local, "", "fresh");
+    expect(await names(bos, "")).toContain("fresh");
+    expect(local.store).toBe(bos.store);
+    await expect(newFolder(onRoot(bos, "nas"), "")).rejects.toMatchObject({ code: "no_root" });
+  });
+
+  it("says plainly when a remote folder cannot be reached", async () => {
+    const { BosError } = await import("@battalionos/app-api");
+    const msg = describeError(new BosError("cannot reach the file service [unreachable]", "unreachable", "os_fs_list"), "Opening this folder");
+    expect(msg).toMatch(/remote folder cannot be reached/);
+  });
+});

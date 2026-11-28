@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Files: browse the folders under the OS root. The App owns the state (folder, entries, selection, clipboard, view);
 // the components only draw it and call back.
-import type { Bos, FsEntry } from "@battalionos/app-api";
+import type { Bos, FsEntry, FsRoot } from "@battalionos/app-api";
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Breadcrumbs } from "./components/Breadcrumbs";
 import { DetailsPane } from "./components/DetailsPane";
 import { Dialog, type Ask } from "./components/Dialog";
 import { EntryView } from "./components/EntryView";
+import { Roots } from "./components/Roots";
 import { Toolbar } from "./components/Toolbar";
 import { describeError } from "./errors";
 import { keyAction } from "./keys";
@@ -14,10 +15,16 @@ import { filterEntries, readView, sortEntries, type ViewPrefs } from "./listing"
 import { deleteAll, moveInto, newFolder, paste, renameEntry, trashAll, type Clip } from "./ops";
 import { base, join, parent } from "./path";
 import { loadPrefs, saveDir, saveView } from "./prefs";
+import { LOCAL_ROOT, loadRoots, onRoot } from "./roots";
 
 type Load = { state: "loading" } | { state: "ready" } | { state: "error"; message: string };
 
-export function App({ bos }: { bos: Bos }) {
+export function App({ bos: osBos }: { bos: Bos }) {
+  // FS-REMOTE-5: the roots in the sidebar, and the client on the open one (`bos` below: every file call names that root).
+  const [roots, setRoots] = useState<FsRoot[]>([LOCAL_ROOT]);
+  const [rootId, setRootId] = useState(LOCAL_ROOT.id);
+  const bos = useMemo(() => onRoot(osBos, rootId), [osBos, rootId]);
+  const root = roots.find((r) => r.id === rootId) ?? LOCAL_ROOT;
   const [ready, setReady] = useState(false);
   const [dir, setDir] = useState("");
   const [view, setView] = useState<ViewPrefs>(readView(undefined));
@@ -34,14 +41,18 @@ export function App({ bos }: { bos: Bos }) {
   const say = (text: string) => setStatus({ text, error: false });
   const fail = (e: unknown, what: string) => setStatus({ text: describeError(e, what), error: true });
 
-  // The remembered folder and view, once.
   useEffect(() => {
-    void loadPrefs(bos).then(({ dir, view }) => {
+    void loadRoots(osBos).then(setRoots);
+  }, [osBos]);
+
+  // The remembered folder and view, once (on the OS's own root).
+  useEffect(() => {
+    void loadPrefs(osBos).then(({ dir, view }) => {
       setDir(dir);
       setView(view);
       setReady(true);
     });
-  }, [bos]);
+  }, [osBos]);
 
   const reload = useCallback(async () => {
     try {
@@ -64,7 +75,7 @@ export function App({ bos }: { bos: Bos }) {
     let live = true;
     setLoad({ state: "loading" });
     void reload();
-    void saveDir(bos, dir).catch(() => undefined);
+    if (rootId === LOCAL_ROOT.id) void saveDir(bos, dir).catch(() => undefined); // the last folder is remembered on the local root only
     bos.fs
       .watch(dir, () => void reload())
       .then((s) => (live ? (stop = s) : void s().catch(() => undefined)))
@@ -73,7 +84,7 @@ export function App({ bos }: { bos: Bos }) {
       live = false;
       void stop?.().catch(() => undefined);
     };
-  }, [bos, dir, ready, reload]);
+  }, [bos, dir, ready, reload, rootId]);
 
   const changeView = (v: ViewPrefs) => {
     setView(v);
@@ -90,6 +101,13 @@ export function App({ bos }: { bos: Bos }) {
     setSelected(new Set());
     setFocus(null);
     setStatus(null);
+  };
+  const openRoot = (id: string) => {
+    if (id === rootId) return openDir("");
+    setClip(null); // a clipboard holds paths of one root; copying across roots is not offered yet
+    setEntries([]);
+    setRootId(id);
+    openDir("");
   };
   const open = (e: FsEntry) => {
     if (e.kind === "dir") openDir(join(dir, e.name));
@@ -170,6 +188,7 @@ export function App({ bos }: { bos: Bos }) {
   };
   const names = (paths: string[]) => (paths.length === 1 ? `'${base(paths[0]!)}'` : `${paths.length} items`);
   const doTrash = () => {
+    if (!root.trash) return say(`${root.label} has no recycle bin: use Delete (Shift+Del).`);
     const paths = selPaths();
     if (!paths.length) return;
     void run("Moving to the recycle bin", async () => {
@@ -236,7 +255,7 @@ export function App({ bos }: { bos: Bos }) {
     <div className="app" ref={listRef}>
       <header>
         <h1>Files</h1>
-        <Breadcrumbs dir={dir} onOpen={openDir} onDrop={doDrop} />
+        <Breadcrumbs rootLabel={roots.length > 1 ? root.label : undefined} dir={dir} onOpen={openDir} onDrop={doDrop} />
         {bos.backend === "local" && <span className="badge" title="Running in a plain browser on the in-memory local backend">local backend</span>}
       </header>
       <Toolbar
@@ -252,10 +271,11 @@ export function App({ bos }: { bos: Bos }) {
         onCopy={() => doClip("copy")}
         onCut={() => doClip("cut")}
         onPaste={doPaste}
-        onTrash={doTrash}
+        onTrash={root.trash ? doTrash : null}
         onDelete={doDelete}
       />
       <main className="split">
+        {roots.length > 1 && <Roots roots={roots} current={rootId} onOpen={openRoot} />}
         <section className="pane" aria-busy={load.state === "loading"}>
           {load.state === "error" ? (
             <div className="empty" role="alert">

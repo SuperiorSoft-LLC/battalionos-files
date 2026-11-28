@@ -75,3 +75,11 @@ input, select, textarea { border: 1px solid var(--line); border-radius: 6px; pad
   .list .row { grid-template-columns: minmax(0, 1fr) 70px; }
   .list .row > :nth-child(2) { display: none; }
 }
+
+/* FS-REMOTE-5: the roots sidebar. */
+.roots { flex: 0 0 170px; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
+.root { display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: left; }
+.root.current { background: var(--sel); border-color: var(--accent); }
+@media (max-width: 640px) {
+  .roots { flex: none; flex-direction: row; overflow-x: auto; }
+}

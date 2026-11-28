@@ -16,6 +16,10 @@ export function describeError(e: unknown, what = "That"): string {
       case "not_empty": return `${what} failed: the folder is not empty.`;
       case "not_a_folder": return `${what} failed: that is not a folder.`;
       case "not_a_file": return `${what} failed: that is not a file.`;
+      case "unreachable": return `${what} failed: the remote folder cannot be reached. Is its file service running? Try again when it is.`;
+      case "unauthorized": return `${what} failed: the remote folder refused the OS's token. Check the folder's token in the OS settings.`;
+      case "no_root": return `${what} failed: that folder is no longer set up in the OS.`;
+      case "unsupported": return `${what} is not supported by this folder.`;
       case "is_root": return `${what} failed: the root folder itself cannot be changed.`;
       default: return `${what} failed: ${e.message}`;
     }
