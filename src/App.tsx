@@ -1,0 +1,293 @@
+// SPDX-License-Identifier: Apache-2.0
+// Files: browse the folders under the OS root. The App owns the state (folder, entries, selection, clipboard, view);
+// the components only draw it and call back.
+import type { Bos, FsEntry } from "@battalionos/app-api";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { Breadcrumbs } from "./components/Breadcrumbs";
+import { DetailsPane } from "./components/DetailsPane";
+import { Dialog, type Ask } from "./components/Dialog";
+import { EntryView } from "./components/EntryView";
+import { Toolbar } from "./components/Toolbar";
+import { describeError } from "./errors";
+import { keyAction } from "./keys";
+import { filterEntries, readView, sortEntries, type ViewPrefs } from "./listing";
+import { deleteAll, moveInto, newFolder, paste, renameEntry, trashAll, type Clip } from "./ops";
+import { base, join, parent } from "./path";
+import { loadPrefs, saveDir, saveView } from "./prefs";
+
+type Load = { state: "loading" } | { state: "ready" } | { state: "error"; message: string };
+
+export function App({ bos }: { bos: Bos }) {
+  const [ready, setReady] = useState(false);
+  const [dir, setDir] = useState("");
+  const [view, setView] = useState<ViewPrefs>(readView(undefined));
+  const [entries, setEntries] = useState<FsEntry[]>([]);
+  const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [focus, setFocus] = useState<string | null>(null);
+  const [clip, setClip] = useState<Clip | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const say = (text: string) => setStatus({ text, error: false });
+  const fail = (e: unknown, what: string) => setStatus({ text: describeError(e, what), error: true });
+
+  // The remembered folder and view, once.
+  useEffect(() => {
+    void loadPrefs(bos).then(({ dir, view }) => {
+      setDir(dir);
+      setView(view);
+      setReady(true);
+    });
+  }, [bos]);
+
+  const reload = useCallback(async () => {
+    try {
+      const list = await bos.fs.listAll(dir);
+      setEntries(list);
+      setLoad({ state: "ready" });
+      const names = new Set(list.map((e) => e.name));
+      setSelected((s) => new Set([...s].filter((n) => names.has(n))));
+      setFocus((f) => (f && names.has(f) ? f : null));
+    } catch (e) {
+      setEntries([]);
+      setLoad({ state: "error", message: describeError(e, "Opening this folder") });
+    }
+  }, [bos, dir]);
+
+  // Open the folder: list it, remember it, and watch it for live changes.
+  useEffect(() => {
+    if (!ready) return;
+    let stop: (() => Promise<void>) | null = null;
+    let live = true;
+    setLoad({ state: "loading" });
+    void reload();
+    void saveDir(bos, dir).catch(() => undefined);
+    bos.fs
+      .watch(dir, () => void reload())
+      .then((s) => (live ? (stop = s) : void s().catch(() => undefined)))
+      .catch(() => undefined); // no watch (not available here): the list still works, it just will not update live
+    return () => {
+      live = false;
+      void stop?.().catch(() => undefined);
+    };
+  }, [bos, dir, ready, reload]);
+
+  const changeView = (v: ViewPrefs) => {
+    setView(v);
+    void saveView(bos, v).catch((e) => fail(e, "Remembering the view"));
+  };
+
+  const shown = useMemo(() => sortEntries(filterEntries(entries, query), view.sort, view.dir), [entries, query, view.sort, view.dir]);
+  const selPaths = () => shown.filter((e) => selected.has(e.name)).map((e) => join(dir, e.name));
+  const focusEntry = shown.find((e) => e.name === focus) ?? null;
+
+  const openDir = (d: string) => {
+    setDir(d);
+    setQuery("");
+    setSelected(new Set());
+    setFocus(null);
+    setStatus(null);
+  };
+  const open = (e: FsEntry) => {
+    if (e.kind === "dir") openDir(join(dir, e.name));
+    else {
+      setSelected(new Set([e.name]));
+      setFocus(e.name);
+    }
+  };
+  const select = (name: string, ev: MouseEvent) => {
+    if (ev.ctrlKey || ev.metaKey) {
+      const s = new Set(selected);
+      if (s.has(name)) s.delete(name);
+      else s.add(name);
+      setSelected(s);
+    } else if (ev.shiftKey && focus) {
+      const a = shown.findIndex((e) => e.name === focus);
+      const b = shown.findIndex((e) => e.name === name);
+      const [lo, hi] = a < b ? [a, b] : [b, a];
+      setSelected(new Set(shown.slice(lo, hi + 1).map((e) => e.name)));
+    } else setSelected(new Set([name]));
+    setFocus(name);
+  };
+
+  const run = async (what: string, fn: () => Promise<string | void>) => {
+    try {
+      const msg = await fn();
+      if (msg) say(msg);
+      await reload();
+    } catch (e) {
+      fail(e, what);
+    }
+  };
+
+  const doNewFolder = () =>
+    setAsk({
+      kind: "name",
+      title: "New folder",
+      initial: "New folder",
+      ok: "Create",
+      onOk: (name) =>
+        void run("Creating the folder", async () => {
+          const p = await newFolder(bos, dir, name);
+          setSelected(new Set([base(p)]));
+          setFocus(base(p));
+          return `Created ${base(p)}.`;
+        }),
+    });
+  const doRename = () => {
+    const target = focus && selected.has(focus) ? focus : [...selected][0];
+    if (!target) return;
+    setAsk({
+      kind: "name",
+      title: `Rename ${target}`,
+      initial: target,
+      ok: "Rename",
+      onOk: (name) =>
+        void run("Renaming", async () => {
+          const to = await renameEntry(bos, join(dir, target), name);
+          setSelected(new Set([base(to)]));
+          setFocus(base(to));
+        }),
+    });
+  };
+  const doClip = (mode: Clip["mode"]) => {
+    const paths = selPaths();
+    if (!paths.length) return;
+    setClip({ mode, paths });
+    say(`${paths.length} item${paths.length > 1 ? "s" : ""} ${mode === "cut" ? "cut" : "copied"}. Open a folder and paste.`);
+  };
+  const doPaste = () => {
+    if (!clip) return;
+    void run("Pasting", async () => {
+      const done = await paste(bos, clip, dir);
+      if (clip.mode === "cut") setClip(null);
+      setSelected(new Set(done.map(base)));
+      return done.length ? `Pasted ${done.length} item${done.length > 1 ? "s" : ""}.` : "Nothing to paste here.";
+    });
+  };
+  const names = (paths: string[]) => (paths.length === 1 ? `'${base(paths[0]!)}'` : `${paths.length} items`);
+  const doTrash = () => {
+    const paths = selPaths();
+    if (!paths.length) return;
+    void run("Moving to the recycle bin", async () => {
+      await trashAll(bos, paths);
+      return `Moved ${names(paths)} to the recycle bin.`;
+    });
+  };
+  const doDelete = () => {
+    const paths = selPaths();
+    if (!paths.length) return;
+    setAsk({
+      kind: "confirm",
+      title: "Delete permanently?",
+      text: `${names(paths)} will be deleted for good, with everything inside. This cannot be undone. (Recycle keeps a copy.)`,
+      ok: "Delete",
+      danger: true,
+      onOk: () =>
+        void run("Deleting", async () => {
+          await deleteAll(bos, paths);
+          return `Deleted ${names(paths)}.`;
+        }),
+    });
+  };
+  const doDrop = (paths: string[], into: string) =>
+    void run("Moving", async () => {
+      const moved = await moveInto(bos, paths, into);
+      return moved.length ? `Moved ${names(moved)} to ${into || "Root"}.` : undefined;
+    });
+  const up = dir ? () => openDir(parent(dir)) : null;
+
+  const onKey = (e: KeyboardEvent, cols: number) => {
+    const a = keyAction(e, cols);
+    if (!a) return;
+    e.preventDefault();
+    const at = focus ? shown.findIndex((x) => x.name === focus) : -1;
+    const moveTo = (i: number) => {
+      const t = shown[Math.max(0, Math.min(shown.length - 1, i))];
+      if (!t) return;
+      setFocus(t.name);
+      setSelected(new Set([t.name]));
+      document.getElementById(`e-${t.name}`)?.scrollIntoView({ block: "nearest" });
+    };
+    switch (a.do) {
+      case "move": return moveTo(at < 0 ? 0 : at + a.by);
+      case "first": return moveTo(0);
+      case "last": return moveTo(shown.length - 1);
+      case "open": return focusEntry && open(focusEntry);
+      case "up": return up?.();
+      case "rename": return doRename();
+      case "trash": return doTrash();
+      case "delete": return doDelete();
+      case "copy": return doClip("copy");
+      case "cut": return doClip("cut");
+      case "paste": return doPaste();
+      case "selectAll": return setSelected(new Set(shown.map((x) => x.name)));
+      case "newFolder": return doNewFolder();
+    }
+  };
+
+  const detailsPath = selected.size === 1 ? join(dir, [...selected][0]!) : null;
+  const cutSet = new Set(clip?.mode === "cut" ? clip.paths : []);
+
+  return (
+    <div className="app" ref={listRef}>
+      <header>
+        <h1>Files</h1>
+        <Breadcrumbs dir={dir} onOpen={openDir} onDrop={doDrop} />
+        {bos.backend === "local" && <span className="badge" title="Running in a plain browser on the in-memory local backend">local backend</span>}
+      </header>
+      <Toolbar
+        view={view}
+        query={query}
+        hasSelection={selected.size > 0}
+        canPaste={!!clip}
+        onQuery={setQuery}
+        onView={changeView}
+        onUp={up}
+        onNewFolder={doNewFolder}
+        onRename={doRename}
+        onCopy={() => doClip("copy")}
+        onCut={() => doClip("cut")}
+        onPaste={doPaste}
+        onTrash={doTrash}
+        onDelete={doDelete}
+      />
+      <main className="split">
+        <section className="pane" aria-busy={load.state === "loading"}>
+          {load.state === "error" ? (
+            <div className="empty" role="alert">
+              <p className="error">{load.message}</p>
+              <button type="button" onClick={() => void reload()}>Try again</button> {up && <button type="button" onClick={up}>Go up</button>}
+            </div>
+          ) : load.state === "loading" && entries.length === 0 ? (
+            <p className="empty muted">Loading…</p>
+          ) : shown.length === 0 ? (
+            <p className="empty muted">{query ? `Nothing here matches "${query}".` : "This folder is empty."}</p>
+          ) : (
+            <EntryView
+              dir={dir}
+              entries={shown}
+              mode={view.mode}
+              selected={selected}
+              focus={focus}
+              cut={cutSet}
+              onSelect={select}
+              onOpen={open}
+              onKey={onKey}
+              onDrop={doDrop}
+              dragPaths={(name) => (selected.has(name) ? selPaths() : [join(dir, name)])}
+            />
+          )}
+        </section>
+        <DetailsPane bos={bos} path={detailsPath} onSaved={say} />
+      </main>
+      <footer className={status?.error ? "status error" : "status muted"} role="status" aria-live="polite">
+        {status?.text ?? `${shown.length} item${shown.length === 1 ? "" : "s"}${selected.size ? `, ${selected.size} selected` : ""}`}
+      </footer>
+      {ask && <Dialog ask={ask} onClose={() => setAsk(null)} />}
+    </div>
+  );
+}
