@@ -2,7 +2,7 @@
   "manifest": 1,
   "id": "files",
   "name": "Files",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "SuperiorSoft LLC",
   "license": "Apache-2.0",
   "contract": {
@@ -13,8 +13,11 @@
   "ui": {
     "entry": "ui/index.html",
     "window": {
+      "mode": "windowed",
       "width": 1000,
-      "height": 680
+      "height": 680,
+      "minWidth": 640,
+      "minHeight": 420
     }
   },
   "state": {

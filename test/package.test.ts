@@ -9,6 +9,8 @@ import { describe, expect, it } from "vitest";
 import { parseSecretKey, throwawayKey } from "../scripts/minisign.mjs";
 import { pack } from "../scripts/package.mjs";
 
+/** The app's own version: the packages are named from the app.json the test copies, so the test follows a version bump. */
+const VERSION: string = JSON.parse(readFileSync("app.json", "utf8")).version;
 const SPKI_ED25519 = Buffer.from("302a300506032b6570032100", "hex");
 
 /** Check a .minisig like minisign-verify does: ED prehashed signature, then the global signature over sig + trusted comment. */
@@ -66,7 +68,7 @@ describe("package.mjs", () => {
     expect(logs.join("\n")).toMatch(/THROWAWAY/);
     const pub = readFileSync(join(d, "out", "public.key"), "utf8").trim();
     for (const [platform, p] of Object.entries(r.feed.platforms) as [string, { url: string; signature: string; sha256: string; size: number }][]) {
-      const bytes = readFileSync(join(d, "out", `files-0.1.0-${platform}.bosapp`));
+      const bytes = readFileSync(join(d, "out", `files-${VERSION}-${platform}.bosapp`));
       expect(p.size).toBe(bytes.length);
       expect(p.sha256).toBe(createHash("sha256").update(bytes).digest("hex"));
       expect(p.url.startsWith("file:")).toBe(true);
@@ -83,8 +85,8 @@ describe("package.mjs", () => {
       expect(r.trusted).toBe(true);
       const pubLine = Buffer.concat([Buffer.from("Ed"), k.keyId, k.publicKey]).toString("base64");
       expect(r.entry.publicKey).toBe(pubLine);
-      expect(r.feed.platforms["windows-x86_64"].url).toBe("https://example.org/rel/files-0.1.0-windows-x86_64.bosapp");
-      check(r.feed.platforms["windows-x86_64"].signature, readFileSync(join(d, "out", "files-0.1.0-windows-x86_64.bosapp")), pubLine);
+      expect(r.feed.platforms["windows-x86_64"].url).toBe(`https://example.org/rel/files-${VERSION}-windows-x86_64.bosapp`);
+      check(r.feed.platforms["windows-x86_64"].signature, readFileSync(join(d, "out", `files-${VERSION}-windows-x86_64.bosapp`)), pubLine);
     }
   });
   it("refuses a wrong or missing password, and a missing build", () => {

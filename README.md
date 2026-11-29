@@ -43,7 +43,7 @@ pnpm package      # out/: .bosapp per platform + .minisig, feed.json, catalog-en
    **throwaway key**: fine for trying it on your own machine, never for publishing.
 2. In BattalionOS open the **Armory**, tab **Installed**, and choose **Install from folder…**. Pick this project folder
    (the Armory takes the `.bosapp` for your device from `out/`), or the `out/` or `dist-app/` folder. Or choose
-   **Package file…** and pick `out/files-0.1.0-windows-x86_64.bosapp`.
+   **Package file…** and pick `out/files-0.2.0-windows-x86_64.bosapp`.
 3. The Armory asks **Unsigned local app: install it only if you built it.** Confirm; Files installs, marked **Local**.
 4. To update: bump `version` in `app.json`, build and package again, and use **Reinstall from folder** on the app's page.
 
