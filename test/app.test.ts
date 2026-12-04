@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // The app's logic on the package's local backend: the same calls and typed errors as under BattalionOS.
 import { connect, ExistsError, NotFoundError, PermissionError, type FsEntry } from "@battalionos/app-api";
 import { describe, expect, it } from "vitest";

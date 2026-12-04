@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // The actions, the search filter, the sort and the list/grid toggle.
 import type { SortKey, ViewPrefs } from "../listing";
 

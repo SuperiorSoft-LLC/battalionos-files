@@ -58,4 +58,4 @@ on it with `"@battalionos/app-api": "link:./vendor/app-api"`. When the package i
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) only typechecks, tests and builds. There is no signing or
 release step yet: a release needs the app's real signing key (`BOS_APP_SIGNING_KEY`), which is added later.
 
-License: Apache-2.0.
+License: MPL-2.0 (`LICENSE`; LICENSE-2, owner decision 2026-12-04). `vendor/` keeps the licence of the copy it vendored (Apache-2.0).

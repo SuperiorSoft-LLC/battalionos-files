@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // One modal for every question the app asks: a confirm, or a name to type (rename, new folder). Esc cancels.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { badName } from "../path";

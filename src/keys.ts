@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Keyboard: which action a key means in the file list.
 export type KeyAction =
   | { do: "move"; by: number }

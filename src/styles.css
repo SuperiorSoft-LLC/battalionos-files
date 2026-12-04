@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: Apache-2.0 */
+/* SPDX-License-Identifier: MPL-2.0 */
 :root { color-scheme: light dark; font-family: system-ui, sans-serif; --line: rgba(127, 127, 127, 0.35); --sel: rgba(91, 141, 239, 0.22); --accent: #5b8def; }
 body { margin: 0; }
 .app { display: flex; flex-direction: column; height: 100vh; padding: 10px 12px; box-sizing: border-box; gap: 8px; }

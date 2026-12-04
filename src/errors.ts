@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // One clear sentence for each typed error of @battalionos/app-api.
 import { BosError, ExistsError, LeavesRootError, NotAvailableError, NotFoundError, PermissionError, TimeoutError, TooLargeError } from "@battalionos/app-api";
 
