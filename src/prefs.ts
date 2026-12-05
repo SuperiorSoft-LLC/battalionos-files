@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // What the app remembers in its own store (os_store): the last folder and the view.
 import { NotFoundError, type Bos } from "@battalionos/app-api";
 import { readView, type ViewPrefs } from "./listing";

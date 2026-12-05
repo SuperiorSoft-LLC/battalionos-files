@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Files: browse the folders under the OS root. The App owns the state (folder, entries, selection, clipboard, view);
 // the components only draw it and call back.
 import type { Bos, FsEntry, FsRoot } from "@battalionos/app-api";

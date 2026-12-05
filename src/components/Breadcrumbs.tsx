@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // The path of the current folder; each part opens that folder and takes a drop (move into it).
 import { crumbs } from "../path";
 import { dropProps } from "./drag";

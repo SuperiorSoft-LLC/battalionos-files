@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // FS-REMOTE-5: the sidebar of roots. A remote root carries a badge; one without a recycle bin says so.
 // FS-REMOTE-3: items dragged onto another root are copied to its top folder.
 import type { FsRoot } from "@battalionos/app-api";
