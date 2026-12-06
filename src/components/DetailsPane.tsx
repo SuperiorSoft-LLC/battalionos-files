@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The selected entry: its details, and a preview (text you can edit and save, or an image).
 import { type Bos, type FsStat } from "@battalionos/app-api";
 import { useEffect, useState } from "react";

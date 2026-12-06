@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // WINDOW-MODEL-2: Files opens in a window of its own on the desktop (not the fill area), at a size a directory listing fits.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";

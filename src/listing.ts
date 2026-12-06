@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // Sorting and filtering a folder's entries. Folders always come first.
 import type { FsEntry } from "@battalionos/app-api";
 

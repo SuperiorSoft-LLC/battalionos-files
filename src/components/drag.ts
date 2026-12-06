@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // Drag to move within the app: the dragged paths travel as JSON under this app's own type.
 import type { DragEvent } from "react";
 

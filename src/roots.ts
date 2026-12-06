@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // FS-REMOTE-5: the file roots (the OS's own folder and remote folders the OS reaches for this app). The app only knows a
 // root's id; its url and token stay with the OS.
 import type { Bos, FsRoot } from "@battalionos/app-api";

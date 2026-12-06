@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The folder's entries as a list (with columns) or a grid. Selection, keys and drops are the App's; this only draws.
 import type { FsEntry } from "@battalionos/app-api";
 import type { KeyboardEvent, MouseEvent } from "react";

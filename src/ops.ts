@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MPL-2.0
+// SPDX-License-Identifier: Apache-2.0
 // The file operations behind the buttons, keys and drag-and-drop, on any Bos client (the OS or the local backend).
 import type { Bos, FsProgressEvent } from "@battalionos/app-api";
 import { badName, base, freeName, join, parent, within } from "./path";
