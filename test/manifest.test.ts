@@ -15,7 +15,7 @@ describe("app.json", () => {
   });
 
   it("keeps package.json at the app's version", () => {
-    expect(app.version).toBe("0.2.0");
+    expect(app.version).toBe("0.2.1");
     expect(pkg.version).toBe(app.version);
   });
 });
