@@ -58,3 +58,13 @@ export function formatSize(n: number): string {
   return `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
 }
 export const formatDate = (ms: number | null) => (ms ? new Date(ms).toLocaleString() : "—");
+
+/** PAIR-QA: one ticket per listing asked for. A ticket is stale once a newer one was handed out, so a slow answer (a paired
+ *  computer's) never replaces the folder opened after it. */
+export function listingTickets(): () => () => boolean {
+  let n = 0;
+  return () => {
+    const mine = ++n;
+    return () => mine !== n;
+  };
+}

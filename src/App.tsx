@@ -11,7 +11,7 @@ import { CONNECT_PEER_TEXT, CONNECT_PEER_TITLE, Roots } from "./components/Roots
 import { Toolbar } from "./components/Toolbar";
 import { describeError } from "./errors";
 import { keyAction } from "./keys";
-import { filterEntries, readView, sortEntries, type ViewPrefs } from "./listing";
+import { filterEntries, listingTickets, readView, sortEntries, type ViewPrefs } from "./listing";
 import { deleteAll, moveInto, newFolder, paste, pasteAcross, progressText, renameEntry, trashAll, type Clip } from "./ops";
 import { base, join, parent } from "./path";
 import { loadPrefs, saveDir, saveView } from "./prefs";
@@ -79,19 +79,28 @@ export function App({ bos: osBos }: { bos: Bos }) {
     });
   }, [osBos]);
 
+  // PAIR-QA: the folder on screen and the latest listing asked for. An answer for another folder or root, or one overtaken by a
+  // newer listing, is dropped: a slow paired computer's answer must not replace the folder opened since.
+  const shownRef = useRef({ bos, dir });
+  shownRef.current = { bos, dir };
+  const ticket = useRef(listingTickets()).current;
   const reload = useCallback(async () => {
+    const overtaken = ticket();
+    const stale = () => overtaken() || shownRef.current.bos !== bos || shownRef.current.dir !== dir;
     try {
       const list = await bos.fs.listAll(dir);
+      if (stale()) return;
       setEntries(list);
       setLoad({ state: "ready" });
       const names = new Set(list.map((e) => e.name));
       setSelected((s) => new Set([...s].filter((n) => names.has(n))));
       setFocus((f) => (f && names.has(f) ? f : null));
     } catch (e) {
+      if (stale()) return;
       setEntries([]);
       setLoad({ state: "error", message: describeError(e, "Opening this folder") });
     }
-  }, [bos, dir]);
+  }, [bos, dir, ticket]);
 
   // Open the folder: list it, remember it, and watch it for live changes.
   useEffect(() => {

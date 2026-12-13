@@ -6,6 +6,7 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CONNECT_PEER_TEXT, Roots } from "../src/components/Roots";
+import { listingTickets } from "../src/listing";
 import { canRetry, isReachable, LOCAL_ROOT, retryRoot, rootIcon, rootTitle, statusText, withStatus } from "../src/roots";
 
 const peer = (over: Partial<FsRoot> = {}): FsRoot => ({ id: "p1", label: "droplet-1", kind: "peer", writable: true, trash: false, status: "online", ...over });
@@ -78,5 +79,23 @@ describe("Connect…", () => {
     expect(draw([LOCAL_ROOT], { onConnect: noop })).toContain("Connect…");
     expect(draw([LOCAL_ROOT])).not.toContain("Connect…");
     expect(CONNECT_PEER_TEXT).toContain("Settings > Paired computers");
+  });
+});
+
+describe("a slow listing never replaces the folder opened after it (PAIR-QA)", () => {
+  it("drops the older answer when a newer listing was asked for, whatever order they land in", async () => {
+    const ticket = listingTickets();
+    const shown: string[] = [];
+    const list = async (name: string, ms: number) => {
+      const overtaken = ticket();
+      await new Promise((r) => setTimeout(r, ms));
+      if (!overtaken()) shown.push(name);
+    };
+    // The paired computer's folder answers late (one ping on a stuck link); This device was opened after it and answers at once.
+    await Promise.all([list("peer:pairqa", 40), list("local:", 5)]);
+    expect(shown).toEqual(["local:"]);
+    // In order, each answer is shown.
+    await list("local:a", 1);
+    expect(shown).toEqual(["local:", "local:a"]);
   });
 });
