@@ -62,6 +62,9 @@ export function App({ bos: osBos }: { bos: Bos }) {
     return osBos.fs.onRootStatus((e) => {
       setRoots((rs) => withStatus(rs, e.root, e.status));
       if (e.status === "online" && e.root === rootIdRef.current) setRootGen((n) => n + 1);
+      // PAIR-QA: the event also comes when the other computer turned "Allow changes" off or on (same status): read the roots
+      // again (the host answers from memory) so the read-only badge follows at once.
+      void loadRoots(osBos).then(setRoots, () => undefined);
     });
   }, [osBos]);
 
