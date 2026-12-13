@@ -79,6 +79,8 @@ input, select, textarea { border: 1px solid var(--line); border-radius: 6px; pad
 /* FS-REMOTE-5: the roots sidebar. */
 .roots { flex: 0 0 170px; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
 .root { display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: left; }
+.root .label { white-space: normal; overflow-wrap: anywhere; min-width: 0; } /* PAIR-FU: the name wraps, the chip never cuts it */
+.root .badge { flex: none; white-space: nowrap; }
 .root.current { background: var(--sel); border-color: var(--accent); }
 .root-row { display: flex; flex-direction: column; gap: 2px; }
 .root-row > .root { width: 100%; }

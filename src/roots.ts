@@ -78,3 +78,14 @@ export async function retryRoot(bos: Bos, id: string): Promise<FsRoot[] | null> 
     return null;
   }
 }
+
+/** PAIR-FU: why a root takes no new folder or paste (null: it does). */
+export function readOnlyWhy(r: FsRoot): string | null {
+  if (r.writable) return null;
+  return r.kind === "peer" ? `${r.label} shares its Files read-only: you cannot add or paste here.` : `${r.label} is read-only.`;
+}
+
+/** PAIR-FU: where a file is, relative to its root: "<computer> / folder / file" on a paired computer (never its absolute path). */
+export function peerWhere(r: FsRoot, path: string): string {
+  return [r.label, ...path.split("/").filter(Boolean)].join(" / ");
+}

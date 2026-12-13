@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // The selected entry: its details, and a preview (text you can edit and save, or an image).
-import { type Bos, type FsStat } from "@battalionos/app-api";
+import { type Bos, type FsRoot, type FsStat } from "@battalionos/app-api";
 import { useEffect, useState } from "react";
 import { describeError } from "../errors";
 import { formatDate, formatSize } from "../listing";
 import { isImage, mimeOf } from "../path";
+import { peerWhere } from "../roots";
 
 /** Above this a text file is not opened for editing (the OS's own read limit still applies under it). */
 const TEXT_PREVIEW_MAX = 2 * 1024 * 1024;
 
 type Preview = { kind: "none" } | { kind: "loading" } | { kind: "text"; text: string } | { kind: "image"; url: string } | { kind: "error"; message: string };
 
-export function DetailsPane({ bos, path, onSaved }: { bos: Bos; path: string | null; onSaved: (msg: string) => void }) {
+export function DetailsPane({ bos, path, onSaved, root }: { bos: Bos; path: string | null; onSaved: (msg: string) => void; root?: FsRoot }) {
   const [stat, setStat] = useState<FsStat | null>(null);
   const [statErr, setStatErr] = useState<string | null>(null);
   const [preview, setPreview] = useState<Preview>({ kind: "none" });
@@ -89,7 +90,7 @@ export function DetailsPane({ bos, path, onSaved }: { bos: Bos; path: string | n
         <dt>Modified</dt><dd>{formatDate(stat.modified)}</dd>
         <dt>Created</dt><dd>{formatDate(stat.created)}</dd>
         {stat.readonly && (<><dt>Access</dt><dd>Read-only</dd></>)}
-        <dt>Where</dt><dd className="where">{stat.display}</dd>
+        <dt>Where</dt><dd className="where">{root?.kind === "peer" ? peerWhere(root, path) : stat.display}</dd>
       </dl>
       {preview.kind === "loading" && <p className="muted" aria-busy>Loading preview…</p>}
       {preview.kind === "error" && <p className="muted">{preview.message}</p>}

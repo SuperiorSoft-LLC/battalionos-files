@@ -18,6 +18,8 @@ export interface ToolbarProps {
   /** Null where the root has no recycle bin (`root.trash` false): the button is not shown. */
   onTrash: (() => void) | null;
   onDelete: () => void;
+  /** PAIR-FU: why New folder and Paste are off (a read-only root, e.g. a paired computer that shares its Files read-only); null: they work. */
+  readOnlyWhy?: string | null;
 }
 
 export function Toolbar(p: ToolbarProps) {
@@ -25,11 +27,11 @@ export function Toolbar(p: ToolbarProps) {
   return (
     <div className="toolbar" role="toolbar" aria-label="File actions">
       <button type="button" onClick={p.onUp ?? undefined} disabled={!p.onUp} title="Up (Backspace)">↑ Up</button>
-      <button type="button" onClick={p.onNewFolder} title="New folder (Ctrl+Shift+N)">New folder</button>
+      <button type="button" onClick={p.onNewFolder} disabled={!!p.readOnlyWhy} title={p.readOnlyWhy ?? "New folder (Ctrl+Shift+N)"}>New folder</button>
       <button type="button" onClick={p.onRename} disabled={sel} title="Rename (F2)">Rename</button>
       <button type="button" onClick={p.onCopy} disabled={sel} title="Copy (Ctrl+C)">Copy</button>
       <button type="button" onClick={p.onCut} disabled={sel} title="Cut (Ctrl+X)">Cut</button>
-      <button type="button" onClick={p.onPaste} disabled={!p.canPaste} title="Paste (Ctrl+V)">Paste</button>
+      <button type="button" onClick={p.onPaste} disabled={!p.canPaste || !!p.readOnlyWhy} title={p.readOnlyWhy ?? "Paste (Ctrl+V)"}>Paste</button>
       {p.onTrash && <button type="button" onClick={p.onTrash} disabled={sel} title="Move to recycle bin (Del)">Recycle</button>}
       <button type="button" onClick={p.onDelete} disabled={sel} className="danger" title="Delete permanently (Shift+Del)">Delete</button>
       <span className="grow" />

@@ -6,8 +6,10 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CONNECT_PEER_TEXT, Roots } from "../src/components/Roots";
+import { Toolbar } from "../src/components/Toolbar";
+
 import { listingTickets } from "../src/listing";
-import { canRetry, isReachable, LOCAL_ROOT, retryRoot, rootIcon, rootTitle, statusText, withStatus } from "../src/roots";
+import { canRetry, isReachable, LOCAL_ROOT, retryRoot, rootIcon, peerWhere, readOnlyWhy, rootTitle, statusText, withStatus } from "../src/roots";
 
 const peer = (over: Partial<FsRoot> = {}): FsRoot => ({ id: "p1", label: "droplet-1", kind: "peer", writable: true, trash: false, status: "online", ...over });
 const noop = () => undefined;
@@ -97,5 +99,28 @@ describe("a slow listing never replaces the folder opened after it (PAIR-QA)", (
     // In order, each answer is shown.
     await list("local:a", 1);
     expect(shown).toEqual(["local:", "local:a"]);
+  });
+});
+
+describe("PAIR-FU nits", () => {
+  it("shows a peer file's path relative to that computer's root, never its absolute path", () => {
+    expect(peerWhere(peer({ label: "droplet-1" }), "pairqa/fromA.txt")).toBe("droplet-1 / pairqa / fromA.txt");
+    expect(peerWhere(peer({ label: "droplet-1" }), "")).toBe("droplet-1");
+  });
+  it("a read-only root says why New folder and Paste are off", () => {
+    const ro = peer({ writable: false });
+    expect(readOnlyWhy(ro)).toContain("read-only");
+    expect(readOnlyWhy(peer())).toBeNull();
+    const bar = (why: string | null) => renderToStaticMarkup(h(Toolbar, { view: { mode: "list", sort: "name", dir: "asc" }, query: "", hasSelection: false, canPaste: true, onQuery: noop, onView: noop, onUp: null, onNewFolder: noop, onRename: noop, onCopy: noop, onCut: noop, onPaste: noop, onTrash: null, onDelete: noop, readOnlyWhy: why }));
+    const off = bar(readOnlyWhy(ro));
+    expect(off).toMatch(/<button[^>]*disabled=""[^>]*>New folder/);
+    expect(off).toMatch(/<button[^>]*disabled=""[^>]*>Paste/);
+    expect(off).toContain("shares its Files read-only");
+    expect(bar(null)).not.toMatch(/<button[^>]*disabled=""[^>]*>New folder/);
+  });
+  it("the read-only chip is its own non-shrinking element beside the whole name", () => {
+    const html = rowOf(draw([LOCAL_ROOT, peer({ label: "a-very-long-computer-name-here", writable: false })]), "p1");
+    expect(html).toContain("a-very-long-computer-name-here");
+    expect(html).toContain("data-readonly");
   });
 });

@@ -15,7 +15,7 @@ import { filterEntries, listingTickets, readView, sortEntries, type ViewPrefs } 
 import { deleteAll, moveInto, newFolder, paste, pasteAcross, progressText, renameEntry, trashAll, type Clip } from "./ops";
 import { base, join, parent } from "./path";
 import { loadPrefs, saveDir, saveView } from "./prefs";
-import { canRetry, isReachable, LOCAL_ROOT, loadRoots, onRoot, retryRoot, statusText, withStatus } from "./roots";
+import { canRetry, isReachable, LOCAL_ROOT, loadRoots, onRoot, readOnlyWhy, retryRoot, statusText, withStatus } from "./roots";
 
 type Load = { state: "loading" } | { state: "ready" } | { state: "error"; message: string };
 
@@ -62,6 +62,8 @@ export function App({ bos: osBos }: { bos: Bos }) {
     return osBos.fs.onRootStatus((e) => {
       setRoots((rs) => withStatus(rs, e.root, e.status));
       if (e.status === "online" && e.root === rootIdRef.current) setRootGen((n) => n + 1);
+      // PAIR-FU: a refusal said before the root went offline and back is old news: a status change clears the line.
+      if (e.root === rootIdRef.current) setStatus((s) => (s?.error ? null : s));
       // PAIR-QA: the event also comes when the other computer turned "Allow changes" off or on (same status): read the roots
       // again (the host answers from memory) so the read-only badge follows at once.
       void loadRoots(osBos).then(setRoots, () => undefined);
@@ -323,6 +325,7 @@ export function App({ bos: osBos }: { bos: Bos }) {
         onPaste={doPaste}
         onTrash={root.trash ? doTrash : null}
         onDelete={doDelete}
+        readOnlyWhy={readOnlyWhy(root)}
       />
       <main className="split">
         {(roots.length > 1 || osBos.backend === "os") && (
@@ -361,7 +364,7 @@ export function App({ bos: osBos }: { bos: Bos }) {
             />
           )}
         </section>
-        <DetailsPane bos={bos} path={detailsPath} onSaved={say} />
+        <DetailsPane bos={bos} path={detailsPath} onSaved={say} root={root} />
       </main>
       <footer className={status?.error ? "status error" : "status muted"} role="status" aria-live="polite">
         {status?.text ?? `${shown.length} item${shown.length === 1 ? "" : "s"}${selected.size ? `, ${selected.size} selected` : ""}`}
