@@ -21,6 +21,8 @@ export function describeError(e: unknown, what = "That"): string {
       case "no_root": return `${what} failed: that folder is no longer set up in the OS.`;
       case "unsupported": return `${what} is not supported by this folder.`;
       case "is_root": return `${what} failed: the root folder itself cannot be changed.`;
+      // PAIR-4 (app-api at 3bba02e): the shared path rule refuses ".." and other unsafe names as bad_path.
+      case "bad_path": return `${what} failed: the path is not allowed (outside the OS root or an unsafe name).`;
       default: return `${what} failed: ${e.message}`;
     }
   }

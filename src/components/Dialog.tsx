@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { badName } from "../path";
 
 export type Ask =
-  | { kind: "confirm"; title: string; text: string; ok: string; danger?: boolean; onOk: () => void }
+  | { kind: "confirm"; title: string; text: string; ok: string; danger?: boolean; onOk: () => void; /** PAIR-4: a notice with one button (no Cancel). */ only?: boolean }
   | { kind: "name"; title: string; initial: string; ok: string; onOk: (name: string) => void };
 
 export function Dialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
@@ -51,7 +51,7 @@ export function Dialog({ ask, onClose }: { ask: Ask; onClose: () => void }) {
           </>
         )}
         <div className="actions">
-          <button type="button" onClick={onClose}>Cancel</button>
+          {!(ask.kind === "confirm" && ask.only) && <button type="button" onClick={onClose}>Cancel</button>}
           <button ref={okBtn} type="submit" className={ask.kind === "confirm" && ask.danger ? "danger" : "primary"} disabled={!!problem}>
             {ask.ok}
           </button>

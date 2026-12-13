@@ -7,7 +7,7 @@ import { Breadcrumbs } from "./components/Breadcrumbs";
 import { DetailsPane } from "./components/DetailsPane";
 import { Dialog, type Ask } from "./components/Dialog";
 import { EntryView } from "./components/EntryView";
-import { Roots } from "./components/Roots";
+import { CONNECT_PEER_TEXT, CONNECT_PEER_TITLE, Roots } from "./components/Roots";
 import { Toolbar } from "./components/Toolbar";
 import { describeError } from "./errors";
 import { keyAction } from "./keys";
@@ -15,7 +15,7 @@ import { filterEntries, readView, sortEntries, type ViewPrefs } from "./listing"
 import { deleteAll, moveInto, newFolder, paste, pasteAcross, progressText, renameEntry, trashAll, type Clip } from "./ops";
 import { base, join, parent } from "./path";
 import { loadPrefs, saveDir, saveView } from "./prefs";
-import { LOCAL_ROOT, loadRoots, onRoot } from "./roots";
+import { canRetry, isReachable, LOCAL_ROOT, loadRoots, onRoot, retryRoot, statusText, withStatus } from "./roots";
 
 type Load = { state: "loading" } | { state: "ready" } | { state: "error"; message: string };
 
@@ -25,6 +25,11 @@ export function App({ bos: osBos }: { bos: Bos }) {
   const [rootId, setRootId] = useState(LOCAL_ROOT.id);
   const bos = useMemo(() => onRoot(osBos, rootId), [osBos, rootId]);
   const root = roots.find((r) => r.id === rootId) ?? LOCAL_ROOT;
+  // PAIR-4: a paired computer that is not online is not listed (its calls would fail); it comes back on the `online` event.
+  const reachable = isReachable(root);
+  // PAIR-4: grows when the open peer root comes back online, so its folder is listed and watched again (a watch does not
+  // survive a reconnect: docs/pairing.md section 8).
+  const [rootGen, setRootGen] = useState(0);
   const [ready, setReady] = useState(false);
   const [dir, setDir] = useState("");
   const [view, setView] = useState<ViewPrefs>(readView(undefined));
@@ -48,6 +53,22 @@ export function App({ bos: osBos }: { bos: Bos }) {
       if (rs[0] && !rs.some((r) => r.id === LOCAL_ROOT.id)) setRootId(rs[0].id);
     });
   }, [osBos]);
+
+  // PAIR-4: a peer root's status changes at once (bos.fs.onRootStatus, told after the roots were listed once).
+  const rootIdRef = useRef(rootId);
+  rootIdRef.current = rootId;
+  useEffect(() => {
+    if (osBos.backend !== "os") return;
+    return osBos.fs.onRootStatus((e) => {
+      setRoots((rs) => withStatus(rs, e.root, e.status));
+      if (e.status === "online" && e.root === rootIdRef.current) setRootGen((n) => n + 1);
+    });
+  }, [osBos]);
+
+  const retry = (id: string) =>
+    void retryRoot(osBos, id).then((rs) => {
+      if (rs) setRoots(rs);
+    });
 
   // The remembered folder and view, once (on the OS's own root).
   useEffect(() => {
@@ -74,7 +95,7 @@ export function App({ bos: osBos }: { bos: Bos }) {
 
   // Open the folder: list it, remember it, and watch it for live changes.
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !reachable) return;
     let stop: (() => Promise<void>) | null = null;
     let live = true;
     setLoad({ state: "loading" });
@@ -88,7 +109,7 @@ export function App({ bos: osBos }: { bos: Bos }) {
       live = false;
       void stop?.().catch(() => undefined);
     };
-  }, [bos, dir, ready, reload, rootId]);
+  }, [bos, dir, ready, reload, rootId, reachable, rootGen]);
 
   const changeView = (v: ViewPrefs) => {
     setView(v);
@@ -292,9 +313,17 @@ export function App({ bos: osBos }: { bos: Bos }) {
         onDelete={doDelete}
       />
       <main className="split">
-        {roots.length > 1 && <Roots roots={roots} current={rootId} onOpen={openRoot} onDrop={doDropOnRoot} />}
-        <section className="pane" aria-busy={load.state === "loading"}>
-          {load.state === "error" ? (
+        {(roots.length > 1 || osBos.backend === "os") && (
+          <Roots roots={roots} current={rootId} onOpen={openRoot} onDrop={doDropOnRoot} onRetry={retry}
+            onConnect={osBos.backend === "os" ? () => setAsk({ kind: "confirm", title: CONNECT_PEER_TITLE, text: CONNECT_PEER_TEXT, ok: "OK", only: true, onOk: () => undefined }) : undefined} />
+        )}
+        <section className="pane" aria-busy={reachable && load.state === "loading"}>
+          {!reachable ? (
+            <div className="empty" role="alert" data-peer-offline>
+              <p>{root.label}: {statusText(root) ?? "Offline"}.{root.status === "locked" ? " Unlock the keystore on this computer to connect." : root.status === "unpaired" ? " The other computer unpaired: pair again in Settings > Paired computers." : ""}</p>
+              {canRetry(root) && <button type="button" onClick={() => retry(root.id)}>Retry</button>}
+            </div>
+          ) : load.state === "error" ? (
             <div className="empty" role="alert">
               <p className="error">{load.message}</p>
               <button type="button" onClick={() => void reload()}>Try again</button> {up && <button type="button" onClick={up}>Go up</button>}

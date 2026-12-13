@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright (c) SuperiorSoft LLC
 // FS-REMOTE-4: the remote backend. A page in a plain browser (no OS frame) talks straight to a bos-fs-service
 // (tools/fs-service): POST /v1/call for each os_fs_* call and an SSE stream from POST /v1/watch per watch. The service
@@ -8,6 +8,7 @@
 // The token stays in this object (memory) unless the caller saves it with `saveRemote(..., {remember: true})`.
 import { localTransport } from "./local";
 import type { Transport } from "./transport";
+import { Refusal } from "./errors";
 
 export interface RemoteOptions {
   /** The service's base url, e.g. `http://127.0.0.1:47310`. */
@@ -31,10 +32,9 @@ export const REMOTE_ROOT_ID = "remote";
 
 const NOT_IN_OS = "is not available: the page is not in the OS (remote file service backend)";
 
-class Refusal extends Error {
-  constructor(message: string, code: string) {
-    super(`${message} [${code}]`);
-  }
+/** REF-RC-1: the code of a non-2xx answer that carries no `... [code]` text, one table for calls and watches. */
+export function codeOfStatus(status: number): string {
+  return status === 401 ? "unauthorized" : status === 403 ? "origin" : "io";
 }
 
 /** The service url without a trailing slash; only http(s). */
@@ -71,7 +71,7 @@ export function remoteTransport(opts: RemoteOptions): Transport {
         signal: ctl.signal,
       });
     } catch (e) {
-      if (timer !== undefined && ctl.signal.aborted && !signal?.aborted) throw new Error(`${route}: no answer from the OS (file service, ${timeoutMs} ms)`);
+      if (timer !== undefined && ctl.signal.aborted && !signal?.aborted) throw new Error(`${route}: no answer from the OS (file service, ${timeoutMs} ms) [timeout]`);
       // A network failure, or a browser that hid a CORS refusal: both mean the page cannot reach the service.
       throw new Refusal(`the file service at ${base} cannot be reached (${(e as Error).message || "network error"}; is it running, and is this page's origin in FS_SERVICE_ORIGINS?)`, "unreachable");
     } finally {
@@ -88,7 +88,7 @@ export function remoteTransport(opts: RemoteOptions): Transport {
     } catch {
       /* not JSON */
     }
-    return new Refusal(`the file service answered ${r.status}`, r.status === 401 ? "unauthorized" : r.status === 403 ? "origin" : "io");
+    return new Refusal(`the file service answered ${r.status}`, codeOfStatus(r.status));
   };
 
   const startWatch = async (path: unknown): Promise<{ watch: string }> => {
@@ -154,18 +154,18 @@ export function remoteTransport(opts: RemoteOptions): Transport {
         return null;
       }
       case "os_fs_cancel":
-        throw new Refusal("no job runs here: a copy between roots needs the OS", "not_found");
+        throw new Refusal("no job runs here: a copy between roots needs the OS", "bad_args");
     }
     const r = await post("/v1/call", { cmd, args });
     let j: { ok?: boolean; result?: unknown; error?: unknown };
     try {
       j = (await r.json()) as typeof j;
     } catch {
-      throw new Refusal(`the file service answered ${r.status} without JSON`, r.status === 401 ? "unauthorized" : "io");
+      throw new Refusal(`the file service answered ${r.status} without JSON`, codeOfStatus(r.status));
     }
     if (r.ok && j.ok === true) return j.result ?? null;
     if (typeof j.error === "string") throw new Error(j.error);
-    throw new Refusal(`the file service answered ${r.status}`, r.status === 401 ? "unauthorized" : "io");
+    throw new Refusal(`the file service answered ${r.status}`, codeOfStatus(r.status));
   };
 
   return {
@@ -174,7 +174,7 @@ export function remoteTransport(opts: RemoteOptions): Transport {
       if (cmd.startsWith("os_fs_")) return fsCall(cmd, a);
       if (cmd.startsWith("os_store_")) return store.send(cmd, a);
       if (cmd === "os_notify" || cmd === "os_badge") return null;
-      throw new Error(`'${cmd}' ${NOT_IN_OS}`);
+      throw new Refusal(`'${cmd}' ${NOT_IN_OS}`, "not_available");
     },
     listen(fn) {
       listeners.add(fn);

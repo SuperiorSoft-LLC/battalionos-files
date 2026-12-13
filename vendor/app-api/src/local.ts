@@ -1,10 +1,14 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MPL-2.0
 // Copyright (c) SuperiorSoft LLC
 // APP-API-1: the local backend. Runs the page in a plain browser (or a test) with no OS: an in-memory file tree under one
 // root and an in-memory store (optionally kept in a `Storage` such as localStorage). It answers the same calls with the
-// same result shapes and the same `... [code]` refusals as the OS, so code written against it runs under BattalionOS as is.
+// same result shapes and the same `... [code]` refusals as the OS (paths by the OS's own rules, `pathrule.ts`), so code written against it runs under BattalionOS as is.
 // It is a development aid, not the OS's rules: limits are small fixed defaults and there are no links.
+import { checkRel } from "./pathrule";
 import type { Transport } from "./transport";
+import type { ActionCall, ActionDoneArgs } from "./actions.gen";
+import { Refusal } from "./errors";
+import { fromBase64 as unb64, toBase64 as b64 } from "./client"; // REF-SMALL-1: the one base64 copy
 
 type Node = { kind: "dir"; children: Map<string, Node>; modified: number } | { kind: "file"; data: Uint8Array; modified: number };
 
@@ -23,37 +27,21 @@ export interface LocalOptions {
   appId?: string;
   /** Called for `os_notify` (default: nothing). */
   onNotify?: (title: string, text?: string) => void;
-}
-
-class Refusal extends Error {
-  constructor(message: string, code: string) {
-    super(`${message} [${code}]`);
-  }
+  /** CAL-AGENT-1: the action calls `os_app_action_take` hands out (an agent's calls, for tests), and where answers go. */
+  actions?: ActionCall[];
+  onActionDone?: (done: ActionDoneArgs) => void;
 }
 
 const enc = new TextEncoder();
 const dec = new TextDecoder("utf-8", { fatal: true });
 
-function b64(bytes: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(s);
-}
-function unb64(s: string): Uint8Array {
-  const t = atob(s);
-  const out = new Uint8Array(t.length);
-  for (let i = 0; i < t.length; i++) out[i] = t.charCodeAt(i);
-  return out;
-}
-
-/** A relative path as segments; `..`, absolute paths and empty segments are refused like the OS refuses them. */
+/** A relative path as segments, by the OS's own rules (REF-PATH-2, `checkRel`): refused with the OS's `bad_path`. */
 function segs(path: unknown): string[] {
-  if (path === undefined || path === null || path === "") return [];
+  if (path === undefined || path === null) return [];
   if (typeof path !== "string") throw new Refusal("path is a string", "bad_args");
-  if (/^([a-zA-Z]:|[\\/])/.test(path)) throw new Refusal("path refused: an absolute path", "leaves_root");
-  const out = path.split(/[\\/]/).filter((s) => s !== "" && s !== ".");
-  if (out.includes("..")) throw new Refusal("path refused: '..'", "leaves_root");
-  return out;
+  const r = checkRel(path);
+  if ("refused" in r) throw new Refusal(`path refused: ${r.refused}`, "bad_path");
+  return r.segs;
 }
 
 export function localTransport(opts: LocalOptions = {}): Transport {
@@ -283,8 +271,14 @@ export function localTransport(opts: LocalOptions = {}): Transport {
       }
       case "os_open_file_take":
         return opened.splice(0);
+      case "os_app_action_take":
+        return (opts.actions ?? []).splice(0);
+      case "os_app_action_done":
+        if (typeof a.rid !== "string" || typeof a.ok !== "boolean") throw new Refusal("os_app_action_done needs rid and ok", "bad_args");
+        opts.onActionDone?.(a as unknown as ActionDoneArgs);
+        return null;
       default:
-        throw new Error(`'${cmd}' is not available in the local backend (run the app under BattalionOS)`);
+        throw new Refusal(`'${cmd}' is not available in the local backend (run the app under BattalionOS)`, "not_available");
     }
   };
 
