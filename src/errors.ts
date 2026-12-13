@@ -3,7 +3,11 @@
 import { BosError, ExistsError, LeavesRootError, NotAvailableError, NotFoundError, PermissionError, TimeoutError, TooLargeError } from "@battalionos/app-api";
 
 export function describeError(e: unknown, what = "That"): string {
-  if (e instanceof PermissionError) return `${what} needs the '${e.permission ?? "?"}' permission, which this app was not given.`;
+  if (e instanceof PermissionError) {
+    if (e.permission) return `${what} needs the '${e.permission}' permission, which this app was not given.`;
+    // PAIR-QA: a refusal that names no app permission is the far side's (a paired computer with "Allow changes" off): its words.
+    return `${what} was refused: ${e.message}`;
+  }
   if (e instanceof NotFoundError) return `${what} failed: it no longer exists (moved or deleted elsewhere?).`;
   if (e instanceof ExistsError) return `${what} failed: something with that name is already there.`;
   if (e instanceof LeavesRootError) return `${what} failed: the path is outside the OS root.`;

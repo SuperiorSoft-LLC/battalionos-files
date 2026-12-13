@@ -153,6 +153,9 @@ describe("errors", () => {
     const leave = await bos.fs.list("../up").catch((e: unknown) => e);
     expect(describeError(leave, "Opening")).toMatch(/outside the OS root/);
     expect(describeError(new PermissionError("x", "os_fs_write", "files.write"), "Saving")).toMatch(/'files.write' permission/);
+    // PAIR-QA: a paired computer with "Allow changes" off names no app permission: its own words, never "'?' permission".
+    const far = describeError(new PermissionError("this computer does not allow changes to its files", "os_fs_mkdir", null), "Creating the folder");
+    expect(far).toBe("Creating the folder was refused: this computer does not allow changes to its files");
     expect(describeError(new Error("boom"), "X")).toBe("X failed: boom");
   });
 });
